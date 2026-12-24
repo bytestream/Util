@@ -338,9 +338,15 @@ class Horde_Variables implements ArrayAccess, Countable, IteratorAggregate
             return $val;
         }
 
-        return is_array($val)
-            ? filter_var_array($val, FILTER_SANITIZE_STRING)
-            : filter_var($val, FILTER_SANITIZE_STRING);
+        /* The same as FILTER_SANITIZE_STRING, which is deprecated since PHP 8.1,
+         * except that "<" followed by whitespace is kept. */
+        return filter_var($val, FILTER_CALLBACK, array(
+            'options' => function ($string) {
+                return strip_tags(
+                    str_replace(array('"', "'"), array('&#34;', '&#39;'), $string)
+                );
+            }
+        ));
     }
 
     /* Protected methods. */

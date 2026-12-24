@@ -36,4 +36,23 @@ class Horde_Util_VariablesTest extends \PHPUnit\Framework\TestCase
             $vars->d
         );
     }
+
+    public function testFilter()
+    {
+        $vars = new Horde_Variables(array(
+            'a' => '<b>Bold</b> & "double" \'single\'',
+            'b' => array('x' => '<i>x</i>', 'y' => array('"y"', 1, null, new stdClass())),
+            'c' => 'unclosed <script',
+            'd' => '1 < 2'
+        ));
+
+        $this->assertSame('Bold & &#34;double&#34; &#39;single&#39;', $vars->filter('a'));
+        $this->assertSame(
+            array('x' => 'x', 'y' => array('&#34;y&#34;', '1', '', false)),
+            $vars->filter('b')
+        );
+        $this->assertSame('unclosed ', $vars->filter('c'));
+        $this->assertSame('1 < 2', $vars->filter('d'));
+        $this->assertNull($vars->filter('e'));
+    }
 }
