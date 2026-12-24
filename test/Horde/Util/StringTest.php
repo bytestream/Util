@@ -285,6 +285,68 @@ class Horde_Util_StringTest extends \PHPUnit\Framework\TestCase
         );
     }
 
+    /**
+     * @dataProvider posFunctionProvider
+     */
+    public function testPosWithInvalidOffset($func)
+    {
+        $this->assertFalse(Horde_String::$func('Some random string', 'Some', 50));
+        $this->assertFalse(Horde_String::$func('ööööx', 'x', 6));
+    }
+
+    /**
+     * The position must not come from a byte based search if the needle isn't
+     * found after the offset.
+     *
+     * @dataProvider posFunctionProvider
+     */
+    public function testPosAfterLastOccurrence($func)
+    {
+        $this->assertFalse(Horde_String::$func('ööööx', 'x', 5));
+    }
+
+    /**
+     * @dataProvider posFunctionProvider
+     */
+    public function testPosWithUnsupportedCharset($func)
+    {
+        $this->assertSame(5, Horde_String::$func('Some random string', 'random', 0, 'x-unknown'));
+        $this->assertSame(3, Horde_String::$func("P\xf8\xedloha", 'loha', 0, 'windows-1250'));
+    }
+
+    public function posFunctionProvider()
+    {
+        return array(
+            array('pos'),
+            array('ipos'),
+            array('rpos'),
+            array('ripos')
+        );
+    }
+
+    public function testUnsupportedCharset()
+    {
+        $this->assertSame(4, Horde_String::length('Some', 'x-unknown'));
+        $this->assertSame('some', Horde_String::lower('SOME', true, 'x-unknown'));
+        $this->assertSame('SOME', Horde_String::upper('some', true, 'x-unknown'));
+    }
+
+    public function testSubstrWithUnsupportedCharset()
+    {
+        if (!extension_loaded('intl')) {
+            $this->markTestSkipped('intl extension not installed');
+        }
+
+        $this->assertSame('om', Horde_String::substr('Some', 1, 2, 'x-unknown'));
+    }
+
+    public function testIsAlphaWithCharsetWithoutRegexSupport()
+    {
+        $this->assertTrue(Horde_String::isAlpha("\xe9", 'windows-1252'));
+        $this->assertFalse(Horde_String::isAlpha('1', 'windows-1252'));
+        $this->assertFalse(Horde_String::isAlpha("\x80", 'windows-1252'));
+    }
+
     public function testPad()
     {
         /* Simple single byte tests. */

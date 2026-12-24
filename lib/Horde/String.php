@@ -126,16 +126,9 @@ class Horde_String
             }
         }
 
-        try {
-            $out = @mb_convert_encoding($input, $to, self::_mbstringCharset($from));
-            if (!empty($out)) {
-                return $out;
-            }
-        } catch (ValueError $e) {
-            return $input;
-        }
+        $out = self::_callOrFalse('mb_convert_encoding', $input, $to, self::_mbstringCharset($from));
 
-        return $input;
+        return empty($out) ? $input : $out;
     }
 
     /**
@@ -156,7 +149,7 @@ class Horde_String
                 if (is_null($charset)) {
                     throw new InvalidArgumentException('$charset argument must not be null');
                 }
-                $ret = @mb_strtolower($string, self::_mbstringCharset($charset));
+                $ret = self::_callOrFalse('mb_strtolower', $string, self::_mbstringCharset($charset));
                 if (!empty($ret)) {
                     return $ret;
                 }
@@ -194,7 +187,7 @@ class Horde_String
                 if (is_null($charset)) {
                     throw new InvalidArgumentException('$charset argument must not be null');
                 }
-                $ret = @mb_strtoupper($string, self::_mbstringCharset($charset));
+                $ret = self::_callOrFalse('mb_strtoupper', $string, self::_mbstringCharset($charset));
                 if (!empty($ret)) {
                     return $ret;
                 }
@@ -289,7 +282,7 @@ class Horde_String
 
         /* Try mbstring. */
         if (Horde_Util::extensionExists('mbstring')) {
-            $ret = @mb_substr($string, $start, $length, self::_mbstringCharset($charset));
+            $ret = self::_callOrFalse('mb_substr', $string, $start, $length, self::_mbstringCharset($charset));
 
             /* mb_substr() returns empty string on failure. */
             if (strlen($ret)) {
@@ -346,7 +339,7 @@ class Horde_String
     {
         $charset = self::lower($charset);
 
-        $ret = @mb_strlen($string, self::_mbstringCharset($charset));
+        $ret = self::_callOrFalse('mb_strlen', $string, self::_mbstringCharset($charset));
         if (!empty($ret)) {
             return $ret;
         }
@@ -446,36 +439,11 @@ class Horde_String
         $haystack, $needle, $offset, $charset, $func
     )
     {
-        if (Horde_Util::extensionExists('mbstring')) {
-            unset($php_errormsg);
-            $track_errors = ini_set('track_errors', 1);
-            $ret = @call_user_func('mb_' . $func, $haystack, $needle, $offset, self::_mbstringCharset($charset));
-            ini_set('track_errors', $track_errors);
-            if (!isset($php_errormsg)) {
-                return $ret;
-            }
-        }
+        $charset = self::_mbstringCharset($charset);
 
-        if (Horde_Util::extensionExists('intl')) {
-            unset($php_errormsg);
-            $track_errors = ini_set('track_errors', 1);
-            $ret = self::convertCharset(
-                @call_user_func(
-                    'grapheme_' . $func,
-                    self::convertCharset($haystack, $charset, 'UTF-8'),
-                    self::convertCharset($needle, $charset, 'UTF-8'),
-                    $offset
-                ),
-                'UTF-8',
-                $charset
-            );
-            ini_set('track_errors', $track_errors);
-            if (!isset($php_errormsg)) {
-                return $ret;
-            }
-        }
-
-        return $func($haystack, $needle, $offset);
+        return self::_callOrFalse('mb_check_encoding', '', $charset)
+            ? self::_callOrFalse('mb_' . $func, $haystack, $needle, $offset, $charset)
+            : self::_callOrFalse($func, $haystack, $needle, $offset);
     }
 
     /**
@@ -721,16 +689,14 @@ class Horde_String
             return ctype_alpha($string);
         }
 
-        $charset = self::_mbstringCharset($charset);
+        /* The regular expression functions support fewer charsets than the other
+         * functions. */
+        $string = self::convertCharset($string, $charset, 'UTF-8');
         $old_charset = mb_regex_encoding();
 
-        if ($charset != $old_charset) {
-            @mb_regex_encoding($charset);
-        }
+        mb_regex_encoding('UTF-8');
         $alpha = !@mb_ereg_match('[^[:alpha:]]', $string);
-        if ($charset != $old_charset) {
-            @mb_regex_encoding($old_charset);
-        }
+        mb_regex_encoding($old_charset);
 
         return $alpha;
     }
@@ -865,6 +831,24 @@ class Horde_String
         return in_array(self::lower($charset), array('ks_c_5601-1987', 'ks_c_5601-1989'))
             ? 'UHC'
             : $charset;
+    }
+
+    /**
+     * Calls a string function that may not support the charset or the offset.
+     *
+     * @param string $func    The function to call.
+     * @param mixed ...$args  Its arguments.
+     *
+     * @return mixed  The return value, or false on failure. PHP 7 returns false
+     *                with a warning, PHP 8 throws a ValueError.
+     */
+    protected static function _callOrFalse($func, ...$args)
+    {
+        try {
+            return @$func(...$args);
+        } catch (ValueError $e) {
+            return false;
+        }
     }
 
     /**
