@@ -54,7 +54,7 @@ class Horde_Util_TransliterateTest extends \PHPUnit\Framework\TestCase
             // Non-ascii can all be transliterated
             array('AÀBÞEÉSß', 'AABTHEESss'),
             // Some non-ascii cannot be transliterated
-            array('AÀ黾BÞ', 'AA mianBTH')
+            array('AÀ中BÞ', 'AA zhongBTH')
         );
     }
 

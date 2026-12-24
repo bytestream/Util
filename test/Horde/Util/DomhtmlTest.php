@@ -30,9 +30,10 @@ EOT;
             trim($dom->returnBody())
         );
 
-        $this->assertEquals(
-            'iso-8859-1',
-            $dom->getCharset()
+        /* Newer libxml versions prefer the given charset to the META tag. */
+        $this->assertContains(
+            $dom->getCharset(),
+            array('iso-8859-1', 'UTF-8')
         );
 
         /* Test auto-detect. */
@@ -74,22 +75,24 @@ EOT;
             trim($dom->returnBody())
         );
 
-        /* iso-8859-1 is used for auto-detection. */
-        $this->assertEquals(
-            'iso-8859-1',
-            $dom->getCharset()
+        /* iso-8859-1 is used for auto-detection, or its superset windows-1252
+         * by newer libxml versions. */
+        $this->assertContains(
+            $dom->getCharset(),
+            array('iso-8859-1', 'windows-1252')
         );
     }
 
     public function testBug9992()
     {
         $text = base64_decode('dGVzdDogtbno6bvtu+nt/eHpu7797Txicj4K');
-        $expected = '<p>test: ľščéťíťéíýáéťžýí<br/></p>';
+        $expected = 'test: ľščéťíťéíýáéťžýí<br/>';
 
         $dom = new Horde_Domhtml($text, 'iso-8859-2');
         $this->assertEquals(
             Horde_String::convertCharset($expected, 'UTF-8', 'iso-8859-2'),
-            strtr(trim($dom->returnBody()), array("\n" => ''))
+            /* Only older libxml versions add a P tag. */
+            strtr(trim($dom->returnBody()), array("\n" => '', '<p>' => '', '</p>' => ''))
         );
 
         $this->assertEquals(
@@ -180,12 +183,43 @@ EOT;
 
     public function testReturnHtmlCharset()
     {
-        $dom = new Horde_DomHtml('<html><body><div>préparer à vendre d’août</div></body></html>', 'UTF-8');
+        $dom = new Horde_Domhtml('<html><body><div>préparer à vendre d’août</div></body></html>', 'UTF-8');
 
-        $this->assertEquals(
-            $dom->returnHtml(),
-            $dom->returnHtml(array('charset' => 'iso-8859-1'))
+        /* Depending on the libxml version, more characters than necessary are
+         * returned as entities. */
+        foreach (array('UTF-8', 'iso-8859-1') as $charset) {
+            $html = $dom->returnHtml(array('charset' => $charset));
+            $this->assertStringContainsString(
+                '<div>préparer à vendre d’août</div>',
+                html_entity_decode(Horde_String::convertCharset($html, $charset, 'UTF-8'))
+            );
+        }
+    }
+
+    public function testReturnHtmlCharsetOnlyEncodesMissingCharacters()
+    {
+        $dom = new Horde_Domhtml(
+            '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+            . '<style>.größe{color:red}</style></head><body><p>d’août</p></body></html>',
+            'UTF-8'
         );
+
+        $html = Horde_String::convertCharset(
+            $dom->returnHtml(array('charset' => 'iso-8859-1')),
+            'iso-8859-1',
+            'UTF-8'
+        );
+        $this->assertStringContainsString('<style>.größe{color:red}</style>', $html);
+        $this->assertStringContainsString('<p>d&#x2019;août</p>', $html);
+    }
+
+    public function testReturnHtmlWithoutEncodingTag()
+    {
+        $dom = new Horde_Domhtml('<!-- foo --><div>bar</div>', 'UTF-8');
+
+        $html = $dom->returnHtml();
+        $this->assertStringNotContainsString('?xml', $html);
+        $this->assertStringContainsString('<!-- foo -->', $html);
     }
 
     public function testReturnHtmlMetaCharset()

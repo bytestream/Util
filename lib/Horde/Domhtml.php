@@ -44,7 +44,8 @@ class Horde_Domhtml implements Iterator
     protected $_origCharset;
 
     /**
-     * Encoding tag added to beginning of output.
+     * Encoding tag put in front of the text for libxml, empty if it isn't
+     * used.
      *
      * @var string
      */
@@ -107,8 +108,18 @@ class Horde_Domhtml implements Iterator
             $this->dom->appendChild($this->dom->createElement('html'));
         }
 
-        /* Remove old charset information. */
         $xpath = new DOMXPath($this->dom);
+
+        /* Remove the encoding tag that was put in front of the text. Depending
+         * on the libxml version, it is a processing instruction or a
+         * comment. */
+        if ($this->_xmlencoding) {
+            foreach ($xpath->query('(/processing-instruction()|/comment())[1]') as $node) {
+                $this->dom->removeChild($node);
+            }
+        }
+
+        /* Remove old charset information. */
         $domlist = $xpath->query('/html/head/meta[@http-equiv="content-type"]');
         for ($i = $domlist->length; $i > 0; --$i) {
             $meta = $domlist->item($i - 1);
@@ -197,15 +208,15 @@ class Horde_Domhtml implements Iterator
         }
 
         if (strcasecmp($curr_charset, $charset) !== 0) {
+            /* Characters that $charset doesn't have are returned as
+             * entities. */
+            $old_substitute = mb_substitute_character();
+            mb_substitute_character('entity');
             $text = Horde_String::convertCharset($text, $curr_charset, $charset);
+            mb_substitute_character($old_substitute);
         }
 
-        if (!$this->_xmlencoding ||
-            (($pos = strpos($text, $this->_xmlencoding)) === false)) {
-            return $text;
-        }
-
-        return substr_replace($text, '', $pos, strlen($this->_xmlencoding));
+        return $text;
     }
 
     /**
