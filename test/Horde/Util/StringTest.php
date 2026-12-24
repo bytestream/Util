@@ -728,7 +728,11 @@ EOT
             // Valid 5 Octet Sequence (but not Unicode!)
             array("\xf8\xa1\xa1\xa1\xa1"),
             // Valid 6 Octet Sequence (but not Unicode!)
-            array("\xfc\xa1\xa1\xa1\xa1\xa1")
+            array("\xfc\xa1\xa1\xa1\xa1\xa1"),
+            // Truncated 2, 3 and 4 Octet Sequences
+            array("a\xc3"),
+            array("a\xe2\x82"),
+            array("a\xf0\x90\x8c")
         );
     }
 
