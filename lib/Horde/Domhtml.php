@@ -176,7 +176,7 @@ class Horde_Domhtml implements Iterator
             : $this->_origCharset;
 
         if (empty($opts['metacharset'])) {
-            $text = $this->dom->saveHTML();
+            $text = $this->_saveHtml();
         } else {
             /* Add placeholder for META tag. Can't add charset yet because DOM
              * extension will alter output if it exists. */
@@ -190,7 +190,7 @@ class Horde_Domhtml implements Iterator
             $text = str_replace(
                 'horde_dom_html_charset=""',
                 'content="text/html; charset=' . $charset . '"',
-                $this->dom->saveHTML()
+                $this->_saveHtml()
             );
 
             $head->removeChild($meta);
@@ -206,6 +206,45 @@ class Horde_Domhtml implements Iterator
         }
 
         return substr_replace($text, '', $pos, strlen($this->_xmlencoding));
+    }
+
+    /**
+     * Serializes the DOM as HTML, always escaping < and > in attribute
+     * values. Depending on its version, libxml2 leaves them raw in URLs or
+     * in values that contain an HTML comment, which lets attribute values
+     * such as "<!--</noscript><img onerror=...>-->" break out of raw-text
+     * elements (noscript, xmp, noembed, noframes...) when reparsed by a
+     * browser.
+     *
+     * @return string  HTML text.
+     */
+    protected function _saveHtml()
+    {
+        /* The random part ensures that the text doesn't contain them. */
+        $token = bin2hex(random_bytes(8));
+        $lt = 'hordelt' . $token;
+        $gt = 'hordegt' . $token;
+        $changed = array();
+
+        $xpath = new DOMXPath($this->dom);
+        foreach ($xpath->query('//*/@*[contains(., "<") or contains(., ">")]') as $attr) {
+            /* The values are set on the text nodes, because entities in them
+             * are parsed if they are set on the attribute. */
+            foreach ($attr->childNodes as $node) {
+                if ($node instanceof DOMText) {
+                    $changed[] = array($node, $node->nodeValue);
+                    $node->nodeValue = str_replace(array('<', '>'), array($lt, $gt), $node->nodeValue);
+                }
+            }
+        }
+
+        $text = $this->dom->saveHTML();
+
+        foreach ($changed as list($node, $value)) {
+            $node->nodeValue = $value;
+        }
+
+        return str_replace(array($lt, $gt), array('&lt;', '&gt;'), $text);
     }
 
     /**

@@ -198,4 +198,52 @@ EOT;
         );
     }
 
+    public function testAttributeAngleBracketsAreEscaped()
+    {
+        $dom = new Horde_Domhtml(
+            '<html><body><noscript><p title="<!--</noscript><img src=x onerror=alert(1)>-->">x</p></noscript></body></html>',
+            'UTF-8'
+        );
+
+        foreach (array($dom->returnHtml(), $dom->returnHtml(array('metacharset' => true))) as $html) {
+            $this->assertStringContainsString(
+                '<p title="&lt;!--&lt;/noscript&gt;&lt;img src=x onerror=alert(1)&gt;--&gt;">',
+                $html
+            );
+        }
+    }
+
+    /**
+     * The entity splits the value into several nodes.
+     */
+    public function testAttributeWithEntityIsEscaped()
+    {
+        $dom = new Horde_Domhtml('<p>x</p>', 'UTF-8');
+        $attr = $dom->dom->createAttribute('title');
+        $attr->value = 'a&nbsp;&lt;!--&lt;b&gt;--&gt;';
+        $dom->dom->getElementsByTagName('p')->item(0)->appendChild($attr);
+
+        $this->assertStringContainsString(
+            '&nbsp;&lt;!--&lt;b&gt;--&gt;"',
+            $dom->returnHtml()
+        );
+    }
+
+    public function testEscapingKeepsAttributeValues()
+    {
+        $dom = new Horde_Domhtml(
+            '<div><a href="?q=&lt;a&gt;&amp;b=1&amp;amp;c">x</a></div>',
+            'UTF-8'
+        );
+
+        $this->assertStringContainsString(
+            'href="?q=&lt;a&gt;&amp;b=1&amp;amp;c"',
+            $dom->returnHtml()
+        );
+        $this->assertSame(
+            '?q=<a>&b=1&amp;c',
+            $dom->dom->getElementsByTagName('a')->item(0)->getAttribute('href')
+        );
+    }
+
 }
